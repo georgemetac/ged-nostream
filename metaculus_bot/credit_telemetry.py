@@ -35,6 +35,9 @@ import logging
 import math
 import os
 import threading
+import time
+from collections import deque
+from contextvars import ContextVar, Token
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
@@ -48,11 +51,79 @@ from metaculus_bot.check_openrouter_credits import KEY_SPECS, fetch_auth_key
 from metaculus_bot.constants import (
     CREDIT_ALERT_RESUME_DATE,
     OPENROUTER_CREDIT_FLOOR_USD,
+    OPENROUTER_FREE_REQUEST_WINDOW_S,
+    OPENROUTER_FREE_REQUESTS_PER_MINUTE,
     PROMPT_TOKENS_ALERT_THRESHOLD,
     donated_openrouter_key_enabled,
 )
 
 logger = logging.getLogger(__name__)
+
+_CURRENT_LLM_QUESTION_REF: ContextVar[str | None] = ContextVar("current_llm_question_ref", default=None)
+
+
+class _OpenRouterFreeCallLimiter:
+    def __init__(self, limit: int, window_s: float) -> None:
+        self._limit = limit
+        self._window_s = window_s
+        self._starts: deque[float] = deque()
+        self._counts: dict[str, int] = {}
+        self._total = 0
+        self._lock = threading.Lock()
+
+    async def acquire(self, model: str, question_ref: str | None) -> None:
+        if not (model.startswith("openrouter/") and model.endswith(":free")):
+            return
+        question = question_ref or "unassigned"
+        while True:
+            with self._lock:
+                now = time.monotonic()
+                while self._starts and now - self._starts[0] >= self._window_s:
+                    self._starts.popleft()
+                if len(self._starts) < self._limit:
+                    self._starts.append(now)
+                    self._counts[question] = self._counts.get(question, 0) + 1
+                    self._total += 1
+                    return
+                wait_s = self._starts[0] + self._window_s - now + 0.01
+            await asyncio.sleep(wait_s)
+
+    def counts(self) -> tuple[int, dict[str, int]]:
+        with self._lock:
+            return self._total, dict(self._counts)
+
+    def reset_counts(self) -> None:
+        with self._lock:
+            self._counts.clear()
+            self._total = 0
+
+
+_OPENROUTER_FREE_CALL_LIMITER = _OpenRouterFreeCallLimiter(
+    OPENROUTER_FREE_REQUESTS_PER_MINUTE, OPENROUTER_FREE_REQUEST_WINDOW_S
+)
+
+
+def set_llm_question_ref(question_ref: str | int | None) -> Token[str | None]:
+    return _CURRENT_LLM_QUESTION_REF.set(None if question_ref is None else str(question_ref))
+
+
+def reset_llm_question_ref(token: Token[str | None]) -> None:
+    _CURRENT_LLM_QUESTION_REF.reset(token)
+
+
+async def acquire_openrouter_free_call_slot(model: str, question_ref: str | None = None) -> None:
+    await _OPENROUTER_FREE_CALL_LIMITER.acquire(model, _CURRENT_LLM_QUESTION_REF.get() or question_ref)
+
+
+def reset_openrouter_free_call_counts() -> None:
+    _OPENROUTER_FREE_CALL_LIMITER.reset_counts()
+
+
+def log_openrouter_free_call_counts() -> None:
+    total, counts = _OPENROUTER_FREE_CALL_LIMITER.counts()
+    for question, calls in sorted(counts.items(), key=lambda item: (item[0] == "unassigned", item[0])):
+        logger.info("OPENROUTER_FREE_CALLS: question=%s calls=%d", question, calls)
+    logger.info("OPENROUTER_FREE_CALLS_TOTAL: calls=%d questions=%d", total, len(counts))
 
 
 @dataclass(frozen=True)

@@ -163,7 +163,8 @@ def _build_extractor() -> GeneralLlm:
     return build_llm_with_openrouter_fallback(
         model=PAGE_DIGEST_EXTRACTOR_MODEL,
         role=PAGE_DIGEST_ROLE,
-        reasoning={"effort": PAGE_DIGEST_EXTRACTOR_EFFORT},
+        reasoning={"effort": PAGE_DIGEST_EXTRACTOR_EFFORT, "max_tokens": 2_048},
+        max_tokens=8_192,
         timeout=PAGE_DIGEST_EXTRACTOR_TIMEOUT_S,
         allowed_tries=1,  # the BM25 fallback is the retry; a second paid attempt cannot fit inside the wall
         response_format=PageDigestPassages,

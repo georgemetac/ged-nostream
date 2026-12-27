@@ -51,7 +51,11 @@ from metaculus_bot.constants import (
     RESEARCH_PROVIDER_ENV,
     TAVILY_API_KEY_ENV,
 )
-from metaculus_bot.credit_telemetry import llm_call_metadata, plain_llm_key_alias
+from metaculus_bot.credit_telemetry import (
+    acquire_openrouter_free_call_slot,
+    llm_call_metadata,
+    plain_llm_key_alias,
+)
 from metaculus_bot.fallback_openrouter import build_llm_with_openrouter_fallback
 from metaculus_bot.llm_retry import invoke_with_transient_retry
 from metaculus_bot.prompts import OUTSIDE_VENUE_MARKET_ODDS_POLICY, web_research_prompt
@@ -429,8 +433,13 @@ async def _invoke_perplexity_research(
     if api_key is not _OMITTED_API_KEY:
         model_kwargs["api_key"] = api_key
     model = GeneralLlm(**model_kwargs)
+
+    async def _invoke() -> str:
+        await acquire_openrouter_free_call_slot(model_name)
+        return await model.invoke(prompt)
+
     return await invoke_with_transient_retry(
-        lambda: model.invoke(prompt),
+        _invoke,
         wall_timeout=PERPLEXITY_WALL_TIMEOUT,
         label="perplexity_research",
     )
@@ -503,7 +512,7 @@ def build_native_search_llm(
         else os.getenv(NATIVE_SEARCH_REASONING_EFFORT_ENV, NATIVE_SEARCH_REASONING_EFFORT_DEFAULT)
     )
     if effort:
-        kwargs["reasoning"] = {"effort": effort}
+        kwargs["reasoning"] = {"effort": effort, "max_tokens": 4_096}
 
     # Top-level, not inside extra_body: the canonical litellm / OpenRouter form for gpt-5 verbosity.
     verbosity_value = (

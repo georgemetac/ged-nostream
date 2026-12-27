@@ -477,7 +477,7 @@ class TestClientConstruction:
         (kwargs,) = builder_calls
         assert kwargs["model"] == PAGE_DIGEST_EXTRACTOR_MODEL
         assert kwargs["role"] == PAGE_DIGEST_ROLE == "page_digest_extractor"
-        assert kwargs["reasoning"] == {"effort": PAGE_DIGEST_EXTRACTOR_EFFORT}
+        assert kwargs["reasoning"] == {"effort": PAGE_DIGEST_EXTRACTOR_EFFORT, "max_tokens": 2_048}
         assert kwargs["timeout"] == PAGE_DIGEST_EXTRACTOR_TIMEOUT_S
         assert kwargs["allowed_tries"] == 1
         assert kwargs["response_format"] is PageDigestPassages
@@ -522,8 +522,9 @@ class TestConstants:
     """The knobs, pinned to the receipts in docs/constants.md."""
 
     def test_model_is_an_openrouter_slug_so_the_builder_routes_its_key(self) -> None:
-        """A bare ``openai/`` slug would dial OpenAI directly on a key this repo does not carry."""
-        assert PAGE_DIGEST_EXTRACTOR_MODEL.startswith("openrouter/openai/")
+        """The extractor must remain on an explicitly configured free OpenRouter model."""
+        assert PAGE_DIGEST_EXTRACTOR_MODEL.startswith("openrouter/")
+        assert PAGE_DIGEST_EXTRACTOR_MODEL.endswith(":free")
 
     def test_effort_is_medium_by_operator_decision(self) -> None:
         assert PAGE_DIGEST_EXTRACTOR_EFFORT == "medium"

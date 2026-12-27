@@ -7,7 +7,12 @@ from typing import Any, Protocol
 from litellm import acompletion
 
 from metaculus_bot.constants import OAI_ANTH_OPENROUTER_KEY_ENV, OPENROUTER_API_KEY_ENV
-from metaculus_bot.credit_telemetry import DONATED_KEY_ALIAS, PERSONAL_KEY_ALIAS, llm_call_metadata
+from metaculus_bot.credit_telemetry import (
+    DONATED_KEY_ALIAS,
+    PERSONAL_KEY_ALIAS,
+    acquire_openrouter_free_call_slot,
+    llm_call_metadata,
+)
 from metaculus_bot.fallback_openrouter import (
     record_donated_key_fallback,
     should_retry_with_general_key,
@@ -60,9 +65,8 @@ def build_default_llm_call(config: LoopConfig) -> LlmCall:
             # CREDIT_ROLE_SPEND tag, stamped per call because the alias names the key this attempt bills.
             "metadata": llm_call_metadata(GAP_FILL_V2_DRIVER_ROLE, key_alias, question_ref=config.question_ref),
             "parallel_tool_calls": True,
-            "reasoning_effort": config.reasoning_effort,
-            # Without this whitelist litellm drops reasoning_effort; see docs/agentic_gap_fill.md.
-            "allowed_openai_params": ["reasoning_effort"],
+            "reasoning": {"effort": config.reasoning_effort, "max_tokens": 8_192},
+            "max_tokens": 32_768,
             "temperature": None,
             # Private litellm kwarg skipping a proxy-only eager import; see docs/agentic_gap_fill.md.
             "_skip_mcp_handler": True,
@@ -73,6 +77,7 @@ def build_default_llm_call(config: LoopConfig) -> LlmCall:
             kwargs["tool_choice"] = tool_choice
         if api_key:
             kwargs["api_key"] = api_key
+        await acquire_openrouter_free_call_slot(model, config.question_ref)
         return await acompletion(**kwargs)
 
     async def _call(

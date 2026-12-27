@@ -87,6 +87,7 @@ incidents behind the design.
 | `GAP_FILL_V1_TRIAGE` | `research/targeted.py:run_gap_fill_pass` | Per-question gap-fill v1 triage: how many gaps the analyzer listed, how many the resolver searched, and the count dropped per reason before any spend. |
 | `CREDIT_BALANCE` / `CREDIT_SPEND` / `CREDIT_ROLE_SPEND` / `CREDIT_FLOOR_BREACH` | `credit_telemetry.py` | OpenRouter credit balance, spend, per-role spend, and floor-breach markers. |
 | `CREDIT_RUN_SUMMARY` | `credit_telemetry.py:log_run_summary` | Per-run, on every path: the role ledger folded to dollars per question, by key, with the run's token totals and largest prompt. |
+| `OPENROUTER_FREE_CALLS` / `OPENROUTER_FREE_CALLS_TOTAL` | `credit_telemetry.py:log_openrouter_free_call_counts` | Per-question and per-run counts of OpenRouter free-model request attempts. |
 | `PROMPT_SIZE_ALERT` | `credit_telemetry.py:_alert_on_oversized_prompt` | Per-call WARN: one LLM call's prompt exceeded `PROMPT_TOKENS_ALERT_THRESHOLD`. |
 | `DONATED_KEY_STATE` | `credit_telemetry.py:classify_donated_key_state` | Per-run, at most once: the `/auth/key` probe's verdict on the donated key. |
 | `LITELLM_CALLBACK_DRAIN_TIMEOUT` | `credit_telemetry.py:drain_litellm_callbacks` | Per-run completeness flag on that run's `CREDIT_ROLE_SPEND` rows. |
@@ -1418,6 +1419,16 @@ that role (`none` on an empty ledger; the sentinel coerces to None like `n/a`).
 
 Consumers: `scripts/cost_report.py` (`make cost_report`) takes a run's question count from this line
 and falls back to counting its `FORECASTERS_SURVIVED` lines on the runs archived before it.
+
+### OPENROUTER_FREE_CALLS / OPENROUTER_FREE_CALLS_TOTAL
+
+INFO lines from `credit_telemetry.py:log_openrouter_free_call_counts`, emitted at run completion.
+`OPENROUTER_FREE_CALLS` reports each question's free OpenRouter request attempts using its
+`question_id`; `OPENROUTER_FREE_CALLS_TOTAL` reports the summed attempts and number of questions
+that made at least one such request. An `unassigned` question indicates a call outside a stamped
+forecasting question. Counts include failed requests because the limiter accounts for calls at
+request admission, not successful completions. The same process-wide rolling limiter caps these
+requests at 19 per 60 seconds. Registered 2026-12-27.
 
 ### PROMPT_SIZE_ALERT
 

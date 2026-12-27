@@ -69,9 +69,9 @@ class TestKwargsPassthrough:
         kwargs = _last_kwargs(acompletion)
         assert kwargs["model"] == "openrouter/openai/gpt-5.6-luna"
         assert kwargs["parallel_tool_calls"] is True
-        assert kwargs["reasoning_effort"] == "high"
-        # Without the whitelist, forecasting_tools' global litellm.drop_params=True silently strips the effort.
-        assert kwargs["allowed_openai_params"] == ["reasoning_effort"]
+        assert kwargs["reasoning"] == {"effort": "high", "max_tokens": 8_192}
+        assert kwargs["max_tokens"] == 32_768
+        assert "reasoning_effort" not in kwargs
         assert kwargs["temperature"] is None
         assert kwargs["tools"] == tools
         assert "tool_choice" not in kwargs

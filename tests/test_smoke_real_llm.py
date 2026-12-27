@@ -8,11 +8,13 @@ Opt-in: pytest -m live
 """
 
 import asyncio
+import json
 import os
 import re
 from datetime import datetime, timedelta
-from typing import cast
+from typing import Any, cast
 
+import litellm
 import pytest
 from forecasting_tools import (
     BinaryQuestion,
@@ -23,11 +25,28 @@ from forecasting_tools import (
 )
 from forecasting_tools.data_models.binary_report import BinaryPrediction
 
+from metaculus_bot.constants import (
+    OPENROUTER_REASONING_MODEL,
+    OPENROUTER_STRUCTURED_MODEL,
+    OPENROUTER_UTILITY_MODEL,
+)
+from metaculus_bot.credit_telemetry import acquire_openrouter_free_call_slot
+from metaculus_bot.llm_configs import FORECASTER_MODELS, OPENROUTER_FREE_MODEL_FALLBACKS
 from metaculus_bot.prompts import binary_prompt, multiple_choice_prompt, numeric_prompt
 from metaculus_bot.structured_output_schema import NumericStructured, parse_structured_block
 
 FREE_MODEL = "openrouter/google/gemma-4-31b-it:free"
 SKIP_REASON = "OPENROUTER_API_KEY not set"
+FREE_MODEL_SMOKE_MODELS = tuple(
+    dict.fromkeys(
+        [
+            *FORECASTER_MODELS,
+            *(f"openrouter/{model}" for model in OPENROUTER_FREE_MODEL_FALLBACKS),
+            OPENROUTER_UTILITY_MODEL,
+            OPENROUTER_STRUCTURED_MODEL,
+        ]
+    )
+)
 
 skip_no_key = pytest.mark.skipif(not os.getenv("OPENROUTER_API_KEY"), reason=SKIP_REASON)
 
@@ -83,6 +102,64 @@ def _make_mc_question() -> MultipleChoiceQuestion:
 
 def _make_llm() -> GeneralLlm:
     return GeneralLlm(model=FREE_MODEL, temperature=0.0, timeout=120)
+
+
+@pytest.mark.live
+@pytest.mark.skipif(
+    os.getenv("RUN_OPENROUTER_FREE_MODEL_SMOKE") != "1",
+    reason="set RUN_OPENROUTER_FREE_MODEL_SMOKE=1 to call each configured free model once",
+)
+@skip_no_key
+async def test_configured_free_models_once() -> None:
+    async def call_model(model: str) -> str:
+        await acquire_openrouter_free_call_slot(model)
+        kwargs: dict[str, Any] = {
+            "model": model,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": 'Return exactly {"ok":true}.' if model == OPENROUTER_STRUCTURED_MODEL else "Reply OK.",
+                }
+            ],
+            "max_tokens": 128,
+            "stream": False,
+            "timeout": 120,
+        }
+        if model in {OPENROUTER_REASONING_MODEL, OPENROUTER_UTILITY_MODEL}:
+            kwargs["tools"] = [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": "smoke",
+                        "description": "Confirm tool calling works.",
+                        "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+                    },
+                }
+            ]
+            kwargs["tool_choice"] = {"type": "function", "function": {"name": "smoke"}}
+        elif model == OPENROUTER_STRUCTURED_MODEL:
+            kwargs["response_format"] = {"type": "json_object"}
+
+        response: Any = await litellm.acompletion(**kwargs)
+        message = response.choices[0].message
+        if model in {OPENROUTER_REASONING_MODEL, OPENROUTER_UTILITY_MODEL}:
+            assert message.tool_calls, "tool-capable model did not return a tool call"
+        elif model == OPENROUTER_STRUCTURED_MODEL:
+            assert isinstance(message.content, str)
+            assert message.content
+            json.loads(message.content)
+        else:
+            assert isinstance(message.content, str)
+            assert message.content.strip()
+        return model
+
+    results = await asyncio.gather(*(call_model(model) for model in FREE_MODEL_SMOKE_MODELS), return_exceptions=True)
+    failures = [
+        (model, type(result).__name__)
+        for model, result in zip(FREE_MODEL_SMOKE_MODELS, results, strict=True)
+        if isinstance(result, BaseException)
+    ]
+    assert not failures, f"Free-model smoke failures (exception types only): {failures}"
 
 
 @pytest.mark.live

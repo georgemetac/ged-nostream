@@ -1073,9 +1073,9 @@ platform client. Everything in this section was verified against the live API on
 "Running it" below).
 
 The current target is Series 2: slug `series-2` (`MANTIC_TOURNAMENT_ID`), project id 5,
-opened 2026-09-23, forecasting closes 2026-12-16 23:59 UTC (`MANTIC_TOURNAMENT_END_DATE`),
-`score_type` `spot_baseline_tournament`, API-verified 2026-09-24 with five open practice
-questions and submissions not yet open. The previous target was Preseason 2: slug
+opened 2026-09-23, forecasting closes 2027-01-20 23:59 UTC (`MANTIC_TOURNAMENT_END_DATE`),
+`score_type` `spot_baseline_tournament`, API-verified 2026-12-27. The 2026-09-24 read had five
+open practice questions and submissions not yet open. The previous target was Preseason 2: slug
 `preseason-2`, project id 4, forecasting closed 2026-09-20 12:00 UTC. It held four questions: one binary, one
 multiple choice with four options, one discrete with 450 bins and
 `multi_resolution: true` (scored against eleven daily bitcoin prices and averaged),
@@ -1585,9 +1585,10 @@ Operator steps, in order:
 3. The Mantic workflow is on `main`. The desired dispatcher spec includes Mantic as
    enabled, so `make cronjob_dispatch_setup` shows it in the dry-run plan. Applying the
    plan with `ARGS="--apply"` is paid and ask-first; see "Scheduling reliability" above.
-4. Done 2026-09-24: `MANTIC_TOURNAMENT_ID` and `MANTIC_TOURNAMENT_END_DATE` re-pointed to
-   Series 2 (`series-2`, closing 2026-12-16). For the next season, the "Series 2 discovery"
-   and "Stale slug goes red" checks above are what flag the hand-over.
+4. Done 2026-09-24: `MANTIC_TOURNAMENT_ID` and `MANTIC_TOURNAMENT_END_DATE` were pointed to
+   Series 2 (`series-2`). The live project detail extended its forecast close to 2027-01-20,
+   verified 2026-12-27. For the next season, the "Series 2 discovery" and "Stale slug goes red"
+   checks above are what flag the hand-over.
 
 ## Cost discipline
 

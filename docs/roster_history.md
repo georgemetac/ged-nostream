@@ -12,7 +12,7 @@ questions into config eras, or when you are tempted to revive a dormant path. Er
 boundaries are merge-to-main timestamps, never authoring dates; the rule and its receipts
 live in [performance_analysis.md](performance_analysis.md).
 
-Last verified against the code on 2026-09-04.
+Last verified against the code on 2026-12-27.
 
 ## The roster and the standing design rule
 
@@ -21,7 +21,7 @@ Last verified against the code on 2026-09-04.
 ## Roster-change history
 
 **2026-09-30 (Mantic-specific free roster):** After a Mantic run dropped all three
-`openrouter/free` forecaster slots across seven questions, the operator requested explicit
+generic free-router forecaster slots across seven questions, the operator requested explicit
 free-model routing for Mantic. `MANTIC_FORECASTER_MODELS` now pins Nemotron 3 Nano Omni,
 Gemma 4 31B, and Qwen 3.8 27B; the live OpenRouter catalog listed all three at zero input/output
 price on this date. Their common completion cap is 32,768 tokens, the lowest advertised maximum
@@ -32,6 +32,16 @@ OpenRouter tries them only when the primary model errors. These metadata checks 
 forecast quality or live availability. The Metaculus primary roster is unchanged. This is an
 operator-directed mid-season config-era change; its production boundary is the eventual
 merge-to-main timestamp. Gap-fill and other utility roles retain their existing model routes.
+
+**2026-12-27 (explicit free roster and utility migration):** The live OpenRouter catalog confirmed
+the configured free models and role capabilities. Nemotron 3 Ultra, Gemma 4 31B and the ordered
+Nemotron 3.5 Super VL / Flint 1.1 fallbacks replace the previous roster; Prime Intellect 4 replaces
+Muse Ember 1.1 because Muse was listed only as paid. Utility roles move to Nemotron 3.5 Lightning;
+the stacker, disagreement analyzer and agentic loop move to Nemotron 3 Ultra. The parser and
+structured gap-fill analyzer remain on Prime Intellect 4. Calls are limited to 19 per rolling
+minute, with per-question and per-run totals in telemetry. Mantic Series 2's live
+`forecasting_end_date` was also re-read as 2027-01-20. This is an operator-directed config-era
+change; its production boundary is the eventual merge-to-main timestamp.
 
 **All dates below are AUTHORING dates on the july15 branch; every one of them reached prod together in merge `b4e9df0` at 2026-07-21T17:07:37Z, which is the single era boundary** (see the merge-date rule under era-bucketing): 2026-07-15: Fable-5 joined the forecaster roster (was stacker-only; stacking disabled in prod made it idle) and opus-4.6 retired, keeping n=6 at a 2 Anthropic / 2 OpenAI / 1 Google / 1 xAI balance. 2026-07-20 (first change): Fable-5 PULLED from the forecaster roster and the stacker after it returned `message.content=None` on 4/4 attempts for Q14333's numeric forecast + a truncated no-JSON-block output on Q578 in the 2026-07-19 test_bot run (suspected content classifiers refusing certain question content: fast deterministic empty completions, not timeouts); opus-4.7 took the slot, keeping n=6. Reconsidering fable-5 is a tracked follow-up (FUTURE.md). 2026-07-20 (second change, current): dropped from 6 to the 3-member latest-per-vendor triple, removing gpt-5.5, opus-4.7, and grok-4.5. Two adversarially-verified analyses (`scratch/ensemble_3member_audit_2026-07-20/` + `scratch/ensemble_power_model_2026-07-20/`) found the triple non-inferior on binary/MC and only a fragile numeric lean toward the full roster (+3.24, 95% CI [-2.5, +9.1], P(loss>1pt/Q)=0.80, driven by 2 questions); accepted as a ship-and-watch bet (see FUTURE.md "Triple-era September re-read"). This second change supersedes the first as the roster in effect, but both landed in the same merge, so residual analysis sees ONE boundary at 2026-07-21T17:07:37Z. No prod run ever used the intermediate opus-4.7 roster.
 

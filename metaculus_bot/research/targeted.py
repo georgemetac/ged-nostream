@@ -295,10 +295,11 @@ async def _run_analyzer(
     llm = build_llm_with_openrouter_fallback(
         model=GAP_FILL_ANALYZER_MODEL,
         role="gap_fill_analyzer",
-        reasoning={"effort": "low"},
+        reasoning={"effort": "low", "max_tokens": 2_048},
         # Reasoning models take the provider default. See docs/research.md "v1 implementation notes".
         temperature=None,
         timeout=GAP_FILL_ANALYZER_TIMEOUT,
+        max_tokens=8_192,
         allowed_tries=1,
         response_format={
             "type": "json_schema",

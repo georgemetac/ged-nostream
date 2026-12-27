@@ -737,6 +737,15 @@ MARKER_SPECS: list[MarkerSpec] = [
         ),
     ),
     MarkerSpec(
+        "openrouter_free_calls",
+        re.compile(r"OPENROUTER_FREE_CALLS:\s*question=(?P<question>\S+)\s+calls=(?P<calls>\d+)"),
+        qid_kind=QID_KIND_QUESTION_ID,
+    ),
+    MarkerSpec(
+        "openrouter_free_calls_total",
+        re.compile(r"OPENROUTER_FREE_CALLS_TOTAL:\s*calls=(?P<calls>\d+)\s+questions=(?P<questions>\d+)"),
+    ),
+    MarkerSpec(
         "prompt_size_alert",
         # Why: question= is n/a off the v2 driver, the one call site that stamps it. Receipt: docs/telemetry_markers.md "PROMPT_SIZE_ALERT".
         re.compile(

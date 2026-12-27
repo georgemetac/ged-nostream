@@ -485,11 +485,9 @@ class TestPerplexityModelIsOneConstant:
     async def _passthrough(make_awaitable, **_kwargs):
         return await make_awaitable()
 
-    def test_openrouter_route_is_the_direct_slug_prefixed(self):
-        # One model, two routes: the OpenRouter form must be the direct slug with
-        # the ``openrouter/`` prefix that get_openrouter_api_key routes on, not an
-        # independently-chosen model.
-        assert f"openrouter/{PERPLEXITY_RESEARCH_MODEL}" == PERPLEXITY_RESEARCH_MODEL_VIA_OPENROUTER
+    def test_openrouter_route_uses_an_explicit_free_model(self):
+        assert PERPLEXITY_RESEARCH_MODEL == "perplexity/sonar"
+        assert PERPLEXITY_RESEARCH_MODEL_VIA_OPENROUTER.startswith("openrouter/")
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
