@@ -24,6 +24,7 @@ from metaculus_bot.constants import (
     MANTIC_BOT_USER_ID,
     MANTIC_HOST,
     MANTIC_SITE_URL,
+    MANTIC_TOURNAMENT_END_DATE,
     MC_PROB_MAX,
     MC_PROB_MIN,
     MC_STACKING_ENABLED_ENV,
@@ -33,6 +34,10 @@ from metaculus_bot.constants import (
     NATIVE_SEARCH_TIMEOUT,
     NATIVE_SEARCH_VERBOSITY_DEFAULT,
     NUMERIC_STACKING_ENABLED_ENV,
+    OPENROUTER_FREE_REQUESTS_PER_MINUTE,
+    OPENROUTER_REASONING_MODEL,
+    OPENROUTER_STRUCTURED_MODEL,
+    OPENROUTER_UTILITY_MODEL,
     QUESTION_PLATFORM_HOSTS,
     THIN_PUBLISH_BINARY_CEIL,
     THIN_PUBLISH_BINARY_FLOOR,
@@ -90,18 +95,20 @@ class TestNativeSearchDefaults:
     want to revert.
     """
 
-    def test_native_search_default_model_is_gpt_6_1_sol(self) -> None:
-        """Locks the default OpenRouter model to ``openai/gpt-6.1-sol``
-        (2026-07-17 sol→terra flip per the blind research-role audit,
-        scratch/research_role_audit_2026-07-17/ — terra 1st, sol 2nd; then the
-        2026-09-22 GPT-6 migration, where Terra has no GPT-6 successor so the
-        role moved to Sol, followed by the 2026-09-29 Sol 6.1 migration)."""
-        assert NATIVE_SEARCH_DEFAULT_MODEL == "openrouter/free"
+    def test_free_openrouter_roles_use_explicit_models_and_rate_cap(self) -> None:
+        assert NATIVE_SEARCH_DEFAULT_MODEL == OPENROUTER_UTILITY_MODEL
+        assert OPENROUTER_UTILITY_MODEL.endswith("nemotron-3.5-lightning:free")
+        assert OPENROUTER_REASONING_MODEL.endswith("nemotron-3-ultra-550b-a55b:free")
+        assert OPENROUTER_STRUCTURED_MODEL.endswith("intellect-4:free")
+        assert OPENROUTER_FREE_REQUESTS_PER_MINUTE < 20
 
-    def test_gap_fill_sol_defaults_are_gpt_6_1(self) -> None:
-        assert GAP_FILL_ANALYZER_MODEL == "openrouter/free"
-        assert GAP_FILL_RESOLVER_MODEL == "openrouter/free"
-        assert GAP_FILL_V2_DRIVER_MODEL == "openrouter/free"
+    def test_gap_fill_defaults_use_configured_free_models(self) -> None:
+        assert GAP_FILL_ANALYZER_MODEL == OPENROUTER_STRUCTURED_MODEL
+        assert GAP_FILL_RESOLVER_MODEL == OPENROUTER_UTILITY_MODEL
+        assert GAP_FILL_V2_DRIVER_MODEL == OPENROUTER_REASONING_MODEL
+
+    def test_mantic_series_two_end_date_matches_live_project(self) -> None:
+        assert MANTIC_TOURNAMENT_END_DATE == "2027-01-20"
 
     def test_native_search_reasoning_effort_default_is_low(self):
         """Low effort gives ~4.5× faster wall-clock vs medium on the v3 bench

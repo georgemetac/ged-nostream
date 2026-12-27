@@ -799,10 +799,9 @@ class TestProdLlmsAreRoleTagged:
         assert MARKET_RANKER_LLM_CONFIG["role"] == "market_ranker"
         assert MARKET_QUERY_AUTHOR_LLM_CONFIG["role"] == "market_query_author"
 
-    def test_active_openai_model_roles_are_pinned(self) -> None:
-        """Keep every production Sol role on 6.1 while the parser stays on Luna."""
-        assert FORECASTER_LLMS[0].model == "openrouter/openai/gpt-6.1-sol"
-        assert SUMMARIZER_LLM.model == "openrouter/openai/gpt-6.1-sol"
-        assert STACKER_FALLBACK_LLM.model == "openrouter/openai/gpt-6.1-sol"
-        assert DISAGREEMENT_ANALYZER_LLM.model == "openrouter/openai/gpt-6.1-sol"
-        assert PARSER_LLM.model == "openrouter/openai/gpt-6-luna"
+    def test_active_free_model_roles_are_pinned(self) -> None:
+        assert FORECASTER_LLMS[0].model == "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
+        assert SUMMARIZER_LLM.model == "openrouter/nvidia/nemotron-3.5-lightning:free"
+        assert STACKER_FALLBACK_LLM.model == "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
+        assert DISAGREEMENT_ANALYZER_LLM.model == "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
+        assert PARSER_LLM.model == "openrouter/prime-intellect/intellect-4:free"

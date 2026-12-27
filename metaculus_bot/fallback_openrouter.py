@@ -2,7 +2,7 @@ import asyncio
 import logging
 import os
 import sys
-from typing import Any
+from typing import Any, override
 
 import litellm.exceptions
 from forecasting_tools import GeneralLlm
@@ -20,11 +20,12 @@ from metaculus_bot.credit_telemetry import (
     DONATED_KEY_PROBE_TIMEOUT_S,
     PERSONAL_KEY_ALIAS,
     DonatedKeyState,
+    acquire_openrouter_free_call_slot,
     classify_donated_key_state,
     llm_call_metadata,
     plain_llm_key_alias,
 )
-from metaculus_bot.llm_retry import llm_status_code
+from metaculus_bot.llm_retry import is_zero_output_failure, llm_status_code
 
 logger: logging.Logger = logging.getLogger(__name__)
 
@@ -408,7 +409,14 @@ async def record_donated_key_fallback(model: str, exc: Exception) -> None:
         )
 
 
-class FallbackOpenRouterLlm(GeneralLlm):
+class RateLimitedGeneralLlm(GeneralLlm):
+    @override
+    async def _mockable_direct_call_to_model(self, prompt: Any) -> Any:
+        await acquire_openrouter_free_call_slot(self.model)
+        return await super()._mockable_direct_call_to_model(prompt)
+
+
+class FallbackOpenRouterLlm(RateLimitedGeneralLlm):
     """A GeneralLlm wrapper that prefers a Metaculus-donated OpenRouter key, falling back to the
     operator's general key on credential/credit/allowed-providers errors. Used for models routed
     through providers covered by the donated key (see ``DONATED_KEY_PROVIDERS``).
@@ -431,7 +439,7 @@ class FallbackOpenRouterLlm(GeneralLlm):
             model=model, api_key=primary_api_key, metadata=llm_call_metadata(role, DONATED_KEY_ALIAS), **kwargs
         )
         self._secondary_llm: GeneralLlm | None = (
-            GeneralLlm(
+            RateLimitedGeneralLlm(
                 model=model, api_key=secondary_api_key, metadata=llm_call_metadata(role, PERSONAL_KEY_ALIAS), **kwargs
             )
             if secondary_api_key
@@ -466,6 +474,66 @@ class FallbackOpenRouterLlm(GeneralLlm):
         return await self._secondary_llm.invoke(prompt, system_prompt)
 
 
+class ForecasterModelFallbackLlm(RateLimitedGeneralLlm):
+    def __init__(
+        self,
+        *,
+        model: str,
+        fallback_models: tuple[str, ...],
+        role: str,
+        **kwargs: Any,
+    ) -> None:
+        extra_body = {"models": list(fallback_models)}
+        super().__init__(
+            model=model,
+            metadata=llm_call_metadata(role, plain_llm_key_alias(model)),
+            extra_body=extra_body,
+            **kwargs,
+        )
+        self._primary_llm = build_llm_with_openrouter_fallback(model, role=role, extra_body=extra_body, **kwargs)
+        self._fallback_llms = [
+            build_llm_with_openrouter_fallback(
+                f"openrouter/{fallback_model}",
+                role=role,
+                **(
+                    {"extra_body": {"models": list(fallback_models[index + 1 :])}}
+                    if index + 1 < len(fallback_models)
+                    else {}
+                ),
+                **kwargs,
+            )
+            for index, fallback_model in enumerate(fallback_models)
+        ]
+
+    async def invoke(self, prompt: Any, system_prompt: str | None = None) -> str:  # type: ignore[override]
+        failures: list[Exception] = []
+        for llm in [self._primary_llm, *self._fallback_llms]:
+            try:
+                answer = await llm.invoke(prompt, system_prompt)
+            except Exception as exc:
+                if llm is self._primary_llm and not is_zero_output_failure(exc):
+                    raise
+                failures.append(exc)
+                logger.warning("Forecaster fallback model failed: model=%s error=%s", llm.model, type(exc).__name__)
+                continue
+            if isinstance(answer, str) and answer.strip():
+                return answer
+            failures.append(RuntimeError(f"Model {llm.model} returned no usable content"))
+            logger.warning("Forecaster fallback model returned empty content: model=%s", llm.model)
+
+        raise ExceptionGroup("All configured free forecaster models failed", failures)
+
+
+def build_llm_with_empty_response_fallback(
+    *,
+    model: str,
+    fallback_models: tuple[str, ...],
+    role: str,
+    **kwargs: Any,
+) -> GeneralLlm:
+    return ForecasterModelFallbackLlm(model=model, fallback_models=fallback_models, role=role, **kwargs)
+
+
 def build_llm_with_openrouter_fallback(model: str, *, role: str | None = None, **kwargs: Any) -> GeneralLlm:
     """
     Construct a GeneralLlm that automatically falls back from the Metaculus-donated OpenRouter
@@ -493,7 +561,9 @@ def build_llm_with_openrouter_fallback(model: str, *, role: str | None = None, *
         # Else fall back to whichever key is available (no runtime fallback possible)
         api_key = special_key or general_key
         key_alias = DONATED_KEY_ALIAS if special_key else PERSONAL_KEY_ALIAS
-        return GeneralLlm(model=model, api_key=api_key, metadata=llm_call_metadata(role, key_alias), **kwargs)
+        return RateLimitedGeneralLlm(
+            model=model, api_key=api_key, metadata=llm_call_metadata(role, key_alias), **kwargs
+        )
 
     # Every other slug: keyless, so litellm reads OPENROUTER_API_KEY from the environment.
-    return GeneralLlm(model=model, metadata=llm_call_metadata(role, plain_llm_key_alias(model)), **kwargs)
+    return RateLimitedGeneralLlm(model=model, metadata=llm_call_metadata(role, plain_llm_key_alias(model)), **kwargs)

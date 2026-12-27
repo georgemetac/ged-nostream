@@ -48,7 +48,7 @@ async def test_native_search_provider_constructs_correct_model_name(
     assert captured_kwargs is not None
     # Default reasoning effort dropped medium→low on 2026-05-20; see
     # NATIVE_SEARCH_REASONING_EFFORT_DEFAULT in constants.py for rationale.
-    assert captured_kwargs.get("reasoning") == {"effort": "low"}
+    assert captured_kwargs.get("reasoning") == {"effort": "low", "max_tokens": 4_096}
     assert captured_kwargs.get("verbosity") == "low"
     assert "extra_body" not in captured_kwargs
     # 2026-05-20: pinned to allowed_tries=1 for native_search; the wall-clock
@@ -311,7 +311,7 @@ class TestBuildNativeSearchLlmOverrides:
         captured = self._captured_kwargs(model_slug="openai/gpt-5.6-luna", reasoning_effort="medium")
 
         assert "gpt-5.6-luna" in captured["model"]
-        assert captured.get("reasoning") == {"effort": "medium"}
+        assert captured.get("reasoning") == {"effort": "medium", "max_tokens": 4_096}
 
     def test_verbosity_override_wins_over_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Explicit verbosity="high" beats NATIVE_SEARCH_VERBOSITY=low."""
@@ -328,7 +328,7 @@ class TestBuildNativeSearchLlmOverrides:
 
         captured = self._captured_kwargs()
 
-        assert captured.get("reasoning") == {"effort": "medium"}
+        assert captured.get("reasoning") == {"effort": "medium", "max_tokens": 4_096}
         assert captured.get("verbosity") == "high"
 
     def test_empty_string_override_disables_kwarg(self, monkeypatch: pytest.MonkeyPatch) -> None:

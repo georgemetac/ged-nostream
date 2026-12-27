@@ -15,6 +15,7 @@ from forecasting_tools import BinaryQuestion, GeneralLlm, MultipleChoiceQuestion
 # checkout is fine. See `_block_native_egress` for why the guard needs this class specifically.
 from playwright._impl._browser_type import BrowserType as PlaywrightBrowserType
 
+from metaculus_bot import credit_telemetry
 from metaculus_bot.publish_gate import reset_publish_skipped_closed
 from metaculus_bot.publish_hardening import reset_publish_attempt_failures
 from metaculus_bot.research import page_digest
@@ -24,6 +25,18 @@ from scripts import gha_artifacts
 
 _OPEN = datetime(2026, 1, 1)
 _RESOLVE = datetime(2026, 5, 1)
+
+
+@pytest.fixture(autouse=True)
+def _avoid_rate_limit_waits_in_offline_tests(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep mocked free-model requests from sleeping; the limiter has isolated unit tests."""
+    if request.node.get_closest_marker("live") is not None:
+        return
+    monkeypatch.setattr(
+        credit_telemetry,
+        "_OPENROUTER_FREE_CALL_LIMITER",
+        credit_telemetry._OpenRouterFreeCallLimiter(limit=1_000_000, window_s=60.0),
+    )
 
 
 @pytest.fixture(autouse=True)

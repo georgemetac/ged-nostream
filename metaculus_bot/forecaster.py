@@ -45,6 +45,7 @@ from metaculus_bot.constants import (
     TS_ANCHOR_CHART_ENABLED_ENV,
     env_flag_enabled,
 )
+from metaculus_bot.credit_telemetry import reset_llm_question_ref, set_llm_question_ref
 from metaculus_bot.degradation_counters import (
     DegradationSnapshot,
     alertable_total,
@@ -629,6 +630,16 @@ class TemplateForecaster(CompactLoggingForecastBot):
         return report
 
     async def _research_and_make_predictions(
+        self,
+        question: MetaculusQuestion,
+    ) -> ResearchWithPredictions[PredictionTypes]:
+        token = set_llm_question_ref(question.id_of_question)
+        try:
+            return await self._research_and_make_predictions_for_question(question)
+        finally:
+            reset_llm_question_ref(token)
+
+    async def _research_and_make_predictions_for_question(
         self,
         question: MetaculusQuestion,
     ) -> ResearchWithPredictions[PredictionTypes]:

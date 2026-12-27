@@ -8,6 +8,7 @@ from forecasting_tools import GeneralLlm, MetaculusQuestion
 
 from metaculus_bot.backtest.scoring import GroundTruth
 from metaculus_bot.constants import ASKNEWS_MAX_CONCURRENCY, LEAKAGE_DETECTOR_MODEL
+from metaculus_bot.fallback_openrouter import build_llm_with_openrouter_fallback
 from metaculus_bot.research.providers import choose_provider_with_name
 
 logger: logging.Logger = logging.getLogger(__name__)
@@ -26,12 +27,13 @@ async def screen_research_for_leakage(
     concurrency: int = ASKNEWS_MAX_CONCURRENCY,
 ) -> tuple[list[MetaculusQuestion], dict[int, GroundTruth], dict[int, str]]:
     research_provider, _ = choose_provider_with_name(is_benchmarking=True)
-    # temperature=None defers reasoning models to provider defaults; redundant on
-    # ft 0.2.92 (GeneralLlm ctor default is already None). No top_p. 2026-09-22: effort
-    # low->high and max_tokens=500 removed (operator: this backtest-only screen is not
-    # time-sensitive, and a max_tokens cap crashes calls for no good reason since the
-    # reasoning tokens count against it).
-    detector_llm = GeneralLlm(model=LEAKAGE_DETECTOR_MODEL, temperature=None, reasoning={"effort": "high"})
+    detector_llm = build_llm_with_openrouter_fallback(
+        model=LEAKAGE_DETECTOR_MODEL,
+        role="leakage_detector",
+        temperature=None,
+        reasoning={"effort": "high", "max_tokens": 2_048},
+        max_tokens=8_192,
+    )
     semaphore = asyncio.Semaphore(concurrency)
 
     tasks = [

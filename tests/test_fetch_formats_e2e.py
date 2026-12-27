@@ -708,7 +708,7 @@ async def test_real_litellm_openrouter_boundary_accepts_materialized_pixels_on_c
     assert len(serialized_requests) == 1
     url, body = serialized_requests[0]
     assert url == "https://openrouter.ai/api/v1/chat/completions"
-    assert body["model"] == GAP_FILL_V2_DRIVER_MODEL
+    assert body["model"] == GAP_FILL_V2_DRIVER_MODEL.removeprefix("openrouter/")
     assert body["tools"] == tools_json
     assert [message["role"] for message in body["messages"]] == ["assistant", "tool", "user"]
     assert body["messages"][0]["tool_calls"][0]["function"]["name"] == "view_image"

@@ -34,13 +34,21 @@ from metaculus_bot.constants import (
     MANTIC_TOKEN_ENV,
     MANTIC_TOURNAMENT_ID,
     METACULUS_CUP_ID,
+    OPENROUTER_REASONING_MODEL,
+    OPENROUTER_STRUCTURED_MODEL,
+    OPENROUTER_UTILITY_MODEL,
     TOURNAMENT_ID,
 )
 from metaculus_bot.llm_configs import (
+    DISAGREEMENT_ANALYZER_LLM,
     FORECASTER_LLMS,
     MANTIC_FORECASTER_LLMS,
     MANTIC_FORECASTER_MODELS,
+    MARKET_QUERY_AUTHOR_LLM_CONFIG,
+    MARKET_RANKER_LLM_CONFIG,
     OPENROUTER_FREE_MODEL_FALLBACKS,
+    STACKER_LLM,
+    SUMMARIZER_LLM,
 )
 from metaculus_bot.mantic import ManticClient
 from scripts.telemetry.markers import MARKER_SPECS
@@ -78,13 +86,38 @@ class TestAssertPersonalKeysOnly:
 
 class TestManticForecasterRoster:
     def test_mantic_uses_distinct_explicit_free_models(self) -> None:
+        assert MANTIC_FORECASTER_MODELS == (
+            "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+            "openrouter/prime-intellect/intellect-4:free",
+            "openrouter/google/gemma-4-31b-it:free",
+        )
+        assert OPENROUTER_FREE_MODEL_FALLBACKS == (
+            "nvidia/nemotron-3.5-super-vl:free",
+            "recursive/flint-v1.1:free",
+        )
         assert [llm.model.removeprefix("openrouter/") for llm in MANTIC_FORECASTER_LLMS] == [
             model.removeprefix("openrouter/") for model in MANTIC_FORECASTER_MODELS
         ]
         assert len(set(MANTIC_FORECASTER_MODELS)) == 3
         assert all(model.endswith(":free") for model in MANTIC_FORECASTER_MODELS)
         assert all(llm.litellm_kwargs["max_tokens"] == 32_768 for llm in MANTIC_FORECASTER_LLMS)
-        assert all("reasoning" not in llm.litellm_kwargs for llm in MANTIC_FORECASTER_LLMS)
+        assert all(llm.litellm_kwargs["reasoning"]["max_tokens"] == 8_192 for llm in MANTIC_FORECASTER_LLMS)
+        assert FORECASTER_LLMS[0].model == MANTIC_FORECASTER_LLMS[0].model
+        assert all(
+            llm.litellm_kwargs["extra_body"]["models"] == list(OPENROUTER_FREE_MODEL_FALLBACKS)
+            for llm in [
+                *FORECASTER_LLMS,
+                *MANTIC_FORECASTER_LLMS,
+            ]
+        )
+
+    def test_support_roles_use_the_requested_free_models(self) -> None:
+        assert SUMMARIZER_LLM.model == OPENROUTER_UTILITY_MODEL
+        assert MARKET_QUERY_AUTHOR_LLM_CONFIG["model"] == OPENROUTER_UTILITY_MODEL
+        assert MARKET_RANKER_LLM_CONFIG["model"] == OPENROUTER_UTILITY_MODEL
+        assert STACKER_LLM.model == OPENROUTER_REASONING_MODEL
+        assert DISAGREEMENT_ANALYZER_LLM.model == OPENROUTER_REASONING_MODEL
+        assert OPENROUTER_STRUCTURED_MODEL.endswith(":free")
 
     def test_only_mantic_selects_the_free_model_roster(self) -> None:
         assert _forecaster_roster_for_mode("mantic") is MANTIC_FORECASTER_LLMS

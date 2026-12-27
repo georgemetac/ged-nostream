@@ -33,8 +33,10 @@ from metaculus_bot.credit_telemetry import (
     drain_litellm_callbacks,
     get_probed_donated_key_state,
     install_role_spend_tracker,
+    log_openrouter_free_call_counts,
     log_role_spend,
     log_run_summary,
+    reset_openrouter_free_call_counts,
 )
 from metaculus_bot.fallback_openrouter import (
     check_deprecation_alerts_and_exit,
@@ -435,6 +437,7 @@ def main() -> None:
     )
 
     # Installed before the first completion. See docs/operations.md "Credit telemetry and the refill floor".
+    reset_openrouter_free_call_counts()
     install_role_spend_tracker()
     credit_telemetry = CreditTelemetry()
     credit_telemetry.log_start()
@@ -446,6 +449,7 @@ def main() -> None:
     finally:
         donated_below_floor = credit_telemetry.log_end_and_check_floor()
         log_role_spend()
+        log_openrouter_free_call_counts()
         log_run_summary(n_questions=sum(isinstance(report, ForecastReport) for report in forecast_reports))
         # Records accumulate in memory all run: without this flush a crash archives nothing.
         if research_writer is not None:

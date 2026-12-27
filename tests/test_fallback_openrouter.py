@@ -21,6 +21,8 @@ from metaculus_bot.credit_telemetry import (
 from metaculus_bot.fallback_openrouter import (
     DONATED_KEY_PROVIDERS,
     FallbackOpenRouterLlm,
+    ForecasterModelFallbackLlm,
+    build_llm_with_empty_response_fallback,
     build_llm_with_openrouter_fallback,
     get_credit_key_fallback_count,
     get_donated_404_fallback_count,
@@ -40,6 +42,11 @@ from metaculus_bot.fallback_openrouter import (
 # every suite replaying it asserts against the same bytes — the constant's own comment
 # explains why that matters.
 from tests.conftest import PRODUCTION_KEY_LIMIT_403
+
+
+@pytest.fixture(autouse=True)
+def _default_to_metaculus_donated_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DONATED_OPENROUTER_KEY_ENABLED", "true")
 
 
 def _api_error(status: int, message: str) -> APIError:
@@ -335,6 +342,34 @@ class TestFallbackOpenRouterLlm:
         with pytest.raises(Exception, match="401 Unauthorized"):
             await llm.invoke("hi")
         secondary.assert_not_called()
+
+
+class TestForecasterEmptyResponseFallback:
+    @pytest.mark.asyncio
+    async def test_none_and_empty_answers_continue_through_free_fallbacks(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        llm = build_llm_with_empty_response_fallback(
+            model="openrouter/vendor/primary:free",
+            fallback_models=("vendor/first:free", "vendor/second:free"),
+            role="forecaster:test",
+            allowed_tries=1,
+            max_tokens=128,
+            reasoning={"max_tokens": 16},
+        )
+        assert isinstance(llm, ForecasterModelFallbackLlm)
+        primary, first_fallback, second_fallback = llm._primary_llm, *llm._fallback_llms
+        primary_invoke = AsyncMock(return_value=None)
+        first_invoke = AsyncMock(return_value="   ")
+        second_invoke = AsyncMock(return_value="usable forecast")
+        monkeypatch.setattr(primary, "invoke", primary_invoke)
+        monkeypatch.setattr(first_fallback, "invoke", first_invoke)
+        monkeypatch.setattr(second_fallback, "invoke", second_invoke)
+
+        assert await llm.invoke("forecast prompt") == "usable forecast"
+        primary_invoke.assert_awaited_once()
+        first_invoke.assert_awaited_once()
+        second_invoke.assert_awaited_once()
 
 
 class TestKeyLimitExceeded403:

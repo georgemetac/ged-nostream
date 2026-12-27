@@ -202,7 +202,7 @@ There is exactly one primary search provider, chosen by `choose_provider_with_na
 Nimbleway is configured, it serves directly. Production workflows set
 `RESEARCH_PROVIDER=tavily` and wire both API keys. Mantic is the exception: it sets
 `RESEARCH_PROVIDER=nimble`, preferring Nimbleway and falling back to Tavily. Search itself
-does not call an LLM; model-based analysis uses `OPENROUTER_FREE_MODEL`.
+does not call an LLM; model-based analysis uses the explicit configured OpenRouter free model.
 
 Legacy AskNews, Exa, and Perplexity adapters remain for old configurations but are
 not wired by production workflows.

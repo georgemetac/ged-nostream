@@ -79,11 +79,12 @@ So `MANTIC_TOURNAMENT_END_DATE` is that `forecasting_end_date` on project 4, API
 
 Re-pointed to Series 2 on 2026-09-24, read off `/api/projects/tournaments/series-2/`: project
 id 5, `start_date` 2026-09-23T00:00:00Z, `forecasting_end_date` equal to `close_date`
-2026-12-16T23:59:00Z, `score_type` spot_baseline_tournament, `bot_leaderboard_status` bots_only,
-`visibility` normal. So `MANTIC_TOURNAMENT_ID` is `series-2` and `MANTIC_TOURNAMENT_END_DATE` is
-2026-12-16. On that date it held five open `[Practice]` questions (posts 663 to 667), all
-closing 2026-10-23T18:00Z; question submissions had not opened. The Preseason 2 reading above
-is kept as the record of the previous season. An unknown slug answers HTTP 400.
+2027-01-20T23:59:00Z, `score_type` spot_baseline_tournament, `bot_leaderboard_status` bots_only,
+`visibility` normal. The live project detail was re-read on 2026-12-27; so
+`MANTIC_TOURNAMENT_ID` is `series-2` and `MANTIC_TOURNAMENT_END_DATE` is 2027-01-20. The
+2026-09-24 reading recorded five open `[Practice]` questions (posts 663 to 667), all closing
+2026-10-23T18:00Z; question submissions had not opened then. The Preseason 2 reading above is
+kept as the record of the previous season. An unknown slug answers HTTP 400.
 
 ### MANTIC_FETCH_QUESTION_CEILING
 
@@ -267,15 +268,17 @@ personal is in `docs/operations.md` "API keys and the shared-vs-personal key mod
 Default on; a Mantic run sets it false and fails shut at startup if it is not, see
 `donated_openrouter_key_enabled` above.
 
-`OPENROUTER_FREE_MODEL` is the active LLM route (`openrouter/free`). OpenRouter selects an available
-free model per request; production workflows use `OPENROUTER_API_KEY` and disable donated-key
-routing. Mantic's three forecasters are the exception: `MANTIC_FORECASTER_MODELS` in
-`llm_configs.py` pins distinct free model IDs and caps completions at 32,768 tokens. The IDs were
-checked against OpenRouter's live catalog on 2026-09-30. Both platform forecaster rosters also
-send an ordered `models` fallback array containing two additional `:free` models; OpenRouter tries
-these only when the primary model fails. Utility and gap-fill roles still use their existing
-routes. `TAVILY_API_KEY_ENV` and `NIMBLE_API_KEY_ENV` name the primary and fallback web-search API
-keys respectively.
+Model IDs are pinned in `llm_configs.py` and the support-model constants in `constants.py`; no
+production role uses OpenRouter's generic free-model router. The Metaculus and Mantic forecaster
+rosters share three explicit free models and an ordered pair of free fallbacks. The catalog and
+role capabilities were checked on 2026-12-27; Muse Ember 1.1 was paid, so the operator selected
+Prime Intellect 4 as the free replacement. Utility roles use Nemotron 3.5 Lightning; the stacker,
+disagreement analyzer and agentic loop use Nemotron 3 Ultra. The parser and gap-fill structured
+analyzer use Prime Intellect 4 for structured output. Forecasters and utility calls cap reasoning
+tokens below the separate completion cap. A process-wide rolling limiter allows at most 19 free
+OpenRouter calls per 60 seconds; `OPENROUTER_FREE_CALLS` and `OPENROUTER_FREE_CALLS_TOTAL` log
+question and run totals. `TAVILY_API_KEY_ENV` and `NIMBLE_API_KEY_ENV` name the primary and fallback
+web-search API keys respectively.
 
 ### ASKNEWS_MAX_CONCURRENCY, ASKNEWS_MAX_RPS, ASKNEWS_MAX_TRIES, ASKNEWS_BACKOFF_SECS
 
@@ -536,8 +539,8 @@ Native search web options, passed to the OpenRouter plugins. Context size accept
 
 ### PERPLEXITY_RESEARCH_MODEL, PERPLEXITY_RESEARCH_MODEL_VIA_OPENROUTER
 
-Legacy compatibility call sites resolve to `OPENROUTER_FREE_MODEL`; production research search no
-longer uses Perplexity model APIs.
+The dormant direct adapter uses `perplexity/sonar`; its OpenRouter compatibility route uses the
+explicit free utility model. Production research search no longer uses Perplexity model APIs.
 
 ### PERPLEXITY_WALL_TIMEOUT
 
@@ -1178,7 +1181,8 @@ fails soft: the forecast proceeds with first-pass research alone if any stage er
 Non-grounded gap-listing. It reads the first-pass research and emits a JSON list of up to
 `GAP_FILL_MAX_GAPS` factual gaps under the tight `GAP_FILL_ANALYZER_WALL_TIMEOUT` cap, which soft-fails
 silently on breach, so low effort is the latency-safe choice: the task is decomposition rather than deep
-judgment. The analyzer uses `OPENROUTER_FREE_MODEL`; its request retains strict JSON-schema output.
+judgment. The gap-fill analyzer uses `GAP_FILL_ANALYZER_MODEL`, which is pinned to Prime Intellect 4
+for structured JSON output.
 
 ### GAP_FILL_MAX_GAPS
 

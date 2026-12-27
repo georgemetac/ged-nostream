@@ -216,7 +216,7 @@ class TestProcessSingleQuestion:
 
 class TestScreenResearchForLeakage:
     @pytest.mark.asyncio
-    @patch("metaculus_bot.backtest.leakage.GeneralLlm")
+    @patch("metaculus_bot.backtest.leakage.build_llm_with_openrouter_fallback")
     @patch("metaculus_bot.backtest.leakage.choose_provider_with_name")
     async def test_filters_leaked_questions(self, mock_choose_provider_with_name, mock_llm_class):
         mock_provider = AsyncMock(return_value="some research")
@@ -264,7 +264,7 @@ class TestScreenResearchForLeakage:
         assert 2 not in research_cache
 
     @pytest.mark.asyncio
-    @patch("metaculus_bot.backtest.leakage.GeneralLlm")
+    @patch("metaculus_bot.backtest.leakage.build_llm_with_openrouter_fallback")
     @patch("metaculus_bot.backtest.leakage.choose_provider_with_name")
     async def test_all_clean_questions_pass_through(self, mock_choose_provider_with_name, mock_llm_class):
         mock_provider = AsyncMock(return_value="research text")
@@ -289,7 +289,7 @@ class TestScreenResearchForLeakage:
         assert len(research_cache) == 3
 
     @pytest.mark.asyncio
-    @patch("metaculus_bot.backtest.leakage.GeneralLlm")
+    @patch("metaculus_bot.backtest.leakage.build_llm_with_openrouter_fallback")
     @patch("metaculus_bot.backtest.leakage.choose_provider_with_name")
     async def test_research_failure_keeps_question_no_cache(self, mock_choose_provider_with_name, mock_llm_class):
         call_count = 0
@@ -322,7 +322,7 @@ class TestScreenResearchForLeakage:
         assert len(research_cache) == 2
 
     @pytest.mark.asyncio
-    @patch("metaculus_bot.backtest.leakage.GeneralLlm")
+    @patch("metaculus_bot.backtest.leakage.build_llm_with_openrouter_fallback")
     @patch("metaculus_bot.backtest.leakage.choose_provider_with_name")
     async def test_choose_provider_called_with_is_benchmarking(self, mock_choose_provider_with_name, mock_llm_class):
         mock_choose_provider_with_name.return_value = (AsyncMock(return_value="research"), "mock")
@@ -339,14 +339,12 @@ class TestScreenResearchForLeakage:
         mock_choose_provider_with_name.assert_called_once_with(is_benchmarking=True)
 
     @pytest.mark.asyncio
-    @patch("metaculus_bot.backtest.leakage.GeneralLlm")
+    @patch("metaculus_bot.backtest.leakage.build_llm_with_openrouter_fallback")
     @patch("metaculus_bot.backtest.leakage.choose_provider_with_name")
-    async def test_detector_llm_built_at_high_effort_with_no_max_tokens(
+    async def test_detector_llm_caps_reasoning_below_completion_limit(
         self, mock_choose_provider_with_name, mock_llm_class
     ):
-        """2026-09-22: the backtest-only leakage screen is not time-sensitive, so it runs at
-        effort=high with no max_tokens cap (a cap crashes calls for no good reason since the
-        reasoning tokens count against it)."""
+        """The backtest-only leakage screen gives the answer room beyond its reasoning budget."""
         mock_choose_provider_with_name.return_value = (AsyncMock(return_value="research"), "mock")
         mock_detector = AsyncMock()
         mock_detector.invoke.return_value = "NO"
@@ -359,11 +357,15 @@ class TestScreenResearchForLeakage:
         await screen_research_for_leakage(_as_questions(questions), ground_truths)
 
         mock_llm_class.assert_called_once_with(
-            model=LEAKAGE_DETECTOR_MODEL, temperature=None, reasoning={"effort": "high"}
+            model=LEAKAGE_DETECTOR_MODEL,
+            role="leakage_detector",
+            temperature=None,
+            reasoning={"effort": "high", "max_tokens": 2_048},
+            max_tokens=8_192,
         )
 
     @pytest.mark.asyncio
-    @patch("metaculus_bot.backtest.leakage.GeneralLlm")
+    @patch("metaculus_bot.backtest.leakage.build_llm_with_openrouter_fallback")
     @patch("metaculus_bot.backtest.leakage.choose_provider_with_name")
     async def test_empty_questions_returns_empty(self, mock_choose_provider_with_name, mock_llm_class):
         mock_choose_provider_with_name.return_value = (AsyncMock(return_value="research"), "mock")

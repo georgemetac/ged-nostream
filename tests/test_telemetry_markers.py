@@ -1943,6 +1943,22 @@ class TestCreditRunSummary:
         assert len(harvested["credit_spend"]) == 1
 
 
+OPENROUTER_FREE_CALL_LINE = PFX + "OPENROUTER_FREE_CALLS: question=650 calls=7"
+OPENROUTER_FREE_CALL_TOTAL_LINE = PFX + "OPENROUTER_FREE_CALLS_TOTAL: calls=19 questions=4"
+
+
+class TestOpenRouterFreeCalls:
+    def test_per_question_calls_use_question_id_space(self):
+        rec = _parse_one(OPENROUTER_FREE_CALL_LINE)
+        assert (rec["marker"], rec["question"], rec["calls"]) == ("openrouter_free_calls", "650", 7)
+        assert rec["qid_kind"] == "question_id"
+
+    def test_total_marker_is_distinct_from_per_question_marker(self):
+        rec = _parse_one(OPENROUTER_FREE_CALL_TOTAL_LINE)
+        assert (rec["marker"], rec["calls"], rec["questions"]) == ("openrouter_free_calls_total", 19, 4)
+        assert "qid" not in rec
+
+
 # Verbatim from credit_telemetry.py:_alert_on_oversized_prompt; the v2 driver stamps a question, every other role reads n/a.
 PROMPT_SIZE_ALERT_LINE = (
     PFX_WARN + "PROMPT_SIZE_ALERT: role=gap_fill_v2_driver question=https://www.metaculus.com/questions/38975/"
